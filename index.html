@@ -54,8 +54,8 @@
   .actbtn:hover{border-color:var(--ink)}
   .actbtn.primary{background:var(--ink);color:#fff;border-color:var(--ink)}
   .menuwrap{position:relative}
-  .menu{position:absolute;top:calc(100% + 6px);left:0;z-index:20;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px;min-width:200px;box-shadow:0 8px 24px rgba(20,17,16,.12)}
-  .menu button{display:block;width:100%;text-align:left;padding:9px 12px;font-size:13.5px;font-weight:600;color:var(--ink);border-radius:8px}
+  .menu{position:absolute;top:calc(100% + 6px);left:0;z-index:20;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px;min-width:200px;max-width:calc(100vw - 32px);box-shadow:0 8px 24px rgba(20,17,16,.12)}
+  .menu button{display:block;width:100%;text-align:left;padding:9px 12px;font-size:13.5px;font-weight:600;color:var(--ink);border-radius:8px;white-space:nowrap}
   .menu button:hover{background:var(--chip)} .menu button.danger{color:var(--accent)}
   .scannote{font-size:12px;color:var(--muted);font-weight:600;flex:1 1 100%;margin-top:2px}
   .scannote.ok{color:var(--accent2)} .scannote.err{color:var(--accent)}
@@ -74,6 +74,7 @@
   .segmented button.on{background:var(--ink);color:#fff}
   .search{border:1px solid var(--line);border-radius:30px;padding:9px 16px;font:inherit;font-size:14px;min-width:180px;background:var(--card);color:var(--ink)}
   .search:focus{outline:none;border-color:var(--ink)}
+  .printcap{display:none}
 
   .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
   .drive{background:var(--card);border:1px solid var(--rule);border-radius:14px;padding:16px 18px;position:relative}
@@ -106,7 +107,13 @@
   footer a{color:var(--accent);font-weight:700}
 
   @media(max-width:760px){ .tiles{grid-template-columns:1fr 1fr} .grid{grid-template-columns:1fr} }
-  @media print{ .brand,.row,.bar,.addrow,.toolbar,.del,.linkbtn{display:none!important} body{padding:0} .search,.fchip{display:none} .drive{break-inside:avoid} }
+  @media print{
+    .brand,.row,.bar,.addrow,.toolbar,.actions,.del,.linkbtn,.menuwrap,.segmented,#scannote{display:none!important}
+    body{padding:0} .search,.fchip{display:none}
+    [contenteditable][data-ph]:empty:before{content:""!important}
+    .printcap{display:block;margin:14px 0 4px;font-size:12px;color:var(--muted)}
+    .drive{break-inside:avoid}
+  }
 </style>
 </head>
 <body>
@@ -148,6 +155,7 @@
       <div class="segmented" id="smode" title="Search by folder or filename"><button data-sm="all" class="on">All</button><button data-sm="folders">Folders</button><button data-sm="files">Files</button></div>
       <input class="search" id="search" placeholder="Search…" spellcheck="false">
     </div>
+    <div class="printcap" id="printcap"></div>
     <div class="grid" id="grid"></div>
     <footer>A free tool from <a href="https://mv2prod.co" target="_blank" rel="noopener">MV2 Productions</a>. Built with Claude. Your catalog stays on your device.</footer>
   </div>
@@ -161,22 +169,45 @@
   var TYPES=["SSD","HDD","CFexpress","SD card","RAID","NAS","LTO"];
   var STATUSES=["On hand","With client","Archived","Off-site"];
   var SKEY={"On hand":"Onhand","With client":"Withclient","Archived":"Archived","Off-site":"Offsite"};
+  var MAXGB=1e9; // 1 EB ceiling — reject absurd input
 
   function uid(){ return "d"+Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
   function load(){ try{return JSON.parse(localStorage.getItem(LS));}catch(e){return null;} }
+  function liveRecord(){ try{return JSON.parse(localStorage.getItem(LS)||"null");}catch(_){return null;} }
+  function hasRealData(r){ return !!(r && !r.cleared && r.drives && r.drives.length); }
+  // write current data through to storage, bumping a wall-clock revision. returns false on quota failure.
+  function writeThrough(){
+    if(!data) return true;
+    data.rev=Math.max((data.rev||0)+1,Date.now()); data.tab=TABID;
+    try{ localStorage.setItem(LS,JSON.stringify(data)); return true; }catch(e){ return false; }
+  }
+  // used for edits: respects a newer record written by another tab before overwriting. returns true if our data was written.
   function save(){
     try{
-      if(!data){ localStorage.setItem(LS,JSON.stringify({cleared:true,rev:Date.now(),tab:TABID})); return; }
-      var cur=null; try{cur=JSON.parse(localStorage.getItem(LS)||"null");}catch(_){cur=null;}
-      if(cur && cur.rev && data.rev && cur.rev>data.rev && cur.tab!==TABID){ reloading=true; if(cur.cleared){data=null;showPanel();} else {data=cur; if(document.getElementById("cat").style.display!=="none") render();} reloading=false; return; }
-      data.rev=Math.max((data.rev||0)+1,Date.now()); data.tab=TABID;
-      localStorage.setItem(LS,JSON.stringify(data));
-    }catch(e){}
+      if(!data){ localStorage.setItem(LS,JSON.stringify({cleared:true,rev:Date.now(),tab:TABID})); return true; }
+      var cur=liveRecord();
+      if(cur && cur.rev && data.rev && cur.rev>data.rev && cur.tab!==TABID){ reloading=true; if(cur.cleared){data=null;showPanel();} else {data=cur; if(document.getElementById("cat").style.display!=="none") render();} reloading=false; return false; }
+      return writeThrough();
+    }catch(e){ return false; }
   }
   function esc(s){var d=document.createElement("div");d.textContent=(s==null?"":s);return d.innerHTML;}
   function find(id){ for(var i=0;i<data.drives.length;i++) if(data.drives[i].id===id) return data.drives[i]; return null; }
-  function parseCap(s){ s=String(s).toLowerCase(); var n=parseFloat(s.replace(/[^0-9.]/g,"")); if(isNaN(n))return 0; if(/tb/.test(s))return Math.round(n*1000); if(/pb/.test(s))return Math.round(n*1e6); return Math.round(n); }
-  function fmtCap(gb){ gb=+gb||0; if(gb>=1000){ var tb=gb/1000; return (tb%1?tb.toFixed(1):tb)+" TB"; } return gb+" GB"; }
+  // parse a storage size with an optional unit. returns non-negative GB (may be fractional), or null when invalid.
+  function parseSize(s){
+    s=String(s==null?"":s).trim().toLowerCase();
+    if(!s) return 0;
+    var m=s.match(/^([0-9]*\.?[0-9]+)\s*(pb|tb|tib|gb|gib|mb|mib|p|t|g|m|b)?$/);
+    if(!m) return null;
+    var n=parseFloat(m[1]); if(isNaN(n)||n<0||!isFinite(n)) return null;
+    var u=m[2]||"gb";
+    var mult={pb:1e6,p:1e6,tb:1000,tib:1024,t:1000,gb:1,gib:1.073741824,g:1,mb:1/1000,mib:1/1.024,m:1/1000,b:1e-9}[u];
+    if(mult==null) mult=1;
+    var gb=n*mult; gb=Math.round(gb*10)/10;
+    if(!isFinite(gb)||gb>MAXGB) return null;
+    return gb;
+  }
+  function numStr(n){ n=+n||0; return n%1?(Math.round(n*10)/10):n; }
+  function fmtCap(gb){ gb=+gb||0; if(gb>=1000){ var tb=gb/1000; return (tb%1?tb.toFixed(1):tb)+" TB"; } return numStr(gb)+" GB"; }
 
   function counts(){
     var n=data.drives.length, cap=0, used=0, wc=0;
@@ -198,16 +229,18 @@
   }
   function fileHits(d,qq){ if(!qq||!d.files) return []; var out=[]; for(var i=0;i<d.files.length;i++){ if((d.files[i].n||"").toLowerCase().indexOf(qq)>=0) out.push(d.files[i].n); } return out; }
   function folderHits(d,qq){ if(!qq||!d.files) return []; var set={},out=[]; d.files.forEach(function(f){ var p=(f.p||""),j=p.lastIndexOf("/"); if(j>0){ var dir=p.slice(0,j); if(dir.toLowerCase().indexOf(qq)>=0 && !set[dir]){ set[dir]=1; out.push(dir); } } }); return out; }
+  // Folders mode matches ONLY indexed directory paths; Files mode matches ONLY filenames; All matches drive fields + filenames + paths.
   function matchDrive(d){
     if(filter!=="All" && (d.status||"On hand")!==filter) return false;
     if(!q) return true;
-    var fields=(d.label+" "+d.type+" "+d.location+" "+d.contents+" "+(d.notes||"")).toLowerCase();
     if(smode==="files") return !!(d.files&&d.files.some(function(f){return (f.n||"").toLowerCase().indexOf(q)>=0;}));
-    if(smode==="folders") return fields.indexOf(q)>=0 || !!(d.files&&d.files.some(function(f){var p=(f.p||"").toLowerCase(),j=p.lastIndexOf("/");return j>0&&p.slice(0,j).indexOf(q)>=0;}));
+    if(smode==="folders") return !!(d.files&&d.files.some(function(f){var p=(f.p||"").toLowerCase(),j=p.lastIndexOf("/");return j>0&&p.slice(0,j).indexOf(q)>=0;}));
+    var fields=(d.label+" "+d.type+" "+(d.status||"")+" "+d.location+" "+d.contents+" "+(d.notes||"")).toLowerCase();
     return fields.indexOf(q)>=0 || !!(d.files&&d.files.some(function(f){return (f.n||"").toLowerCase().indexOf(q)>=0||(f.p||"").toLowerCase().indexOf(q)>=0;}));
   }
   function renderGrid(){
     var rows=data.drives.filter(matchDrive);
+    setPrintCap(rows.length);
     var h="";
     if(!rows.length){ h='<div class="empty">No drives'+(filter!=="All"?' that are "'+esc(filter)+'"':'')+(q?' matching "'+esc(q)+'"':'')+'. Tap <b>+ Add drive</b> or <b>Scan a folder</b>.</div>'; }
     rows.forEach(function(d){
@@ -218,12 +251,12 @@
           '<button class="typ" data-cycle="type">'+esc(d.type||"SSD")+'</button>'+
           '<button class="status '+sk+'" data-cycle="status">'+esc(d.status||"On hand")+'</button></div>';
       if(cap>0){
-        h+='<div class="cap"><span><b contenteditable data-f="used" data-ph="0">'+(usedShown||"")+'</b> / <span contenteditable data-f="capacity" data-ph="cap">'+cap+'</span> GB used</span><span>'+pct+'%</span></div>'+
+        h+='<div class="cap"><span><b contenteditable data-f="used" data-ph="0">'+(usedShown?numStr(usedShown):"")+'</b> / <span contenteditable data-f="capacity" data-ph="cap">'+numStr(cap)+'</span> GB used</span><span class="pct">'+pct+'%</span></div>'+
            '<div class="usebar"><i class="'+(pct>=90?"full":"")+'" style="width:'+pct+'%"></i></div>';
       } else if(d.indexed){
         h+='<div class="idx"><b>'+(+d.indexed).toLocaleString()+'</b> files indexed · '+fmtCap(usedShown)+' · <span contenteditable data-f="capacity" data-ph="+ capacity (GB)"></span></div>';
       } else {
-        h+='<div class="cap"><span><b contenteditable data-f="used" data-ph="0">'+(usedShown||"")+'</b> / <span contenteditable data-f="capacity" data-ph="cap"></span> GB used</span><span></span></div>';
+        h+='<div class="cap"><span><b contenteditable data-f="used" data-ph="0">'+(usedShown?numStr(usedShown):"")+'</b> / <span contenteditable data-f="capacity" data-ph="cap"></span> GB used</span><span class="pct"></span></div>';
       }
       h+='<div class="meta"><span class="lab">Where</span><span class="v" contenteditable data-f="location" data-ph="shelf / case / location">'+esc(d.location||"")+'</span></div>'+
         '<div class="meta"><span class="lab">On it</span><span class="v conts" contenteditable data-f="contents" data-ph="projects, cards, clips…">'+esc(d.contents||"")+'</span></div>'+
@@ -236,32 +269,68 @@
     });
     document.getElementById("grid").innerHTML=h;
   }
+  function setPrintCap(shown){
+    var el=document.getElementById("printcap"); if(!el) return;
+    var total=data.drives.length;
+    if(filter==="All" && !q){ el.textContent=total+" drive"+(total===1?"":"s")+" · Drive Catalog"; }
+    else{ el.textContent="Showing "+shown+" of "+total+" drives"+(filter!=="All"?" · "+filter:"")+(q?' · search "'+q+'" ('+smode+')':""); }
+  }
+  // update one card's bar + percentage in place (keeps focus; avoids a full grid rebuild on numeric edits)
+  function refreshCard(d){
+    var el=document.querySelector('.drive[data-id="'+d.id+'"]'); if(!el) return;
+    var cap=+d.capacity||0, usedShown=+d.used||0, used=cap?Math.min(usedShown,cap):usedShown, pct=cap?Math.round(used/cap*100):0;
+    var pctEl=el.querySelector(".pct"); if(pctEl) pctEl.textContent=cap>0?pct+"%":"";
+    var bar=el.querySelector(".usebar i"); if(bar){ bar.style.width=pct+"%"; bar.className=(pct>=90?"full":""); }
+  }
   function render(){ document.getElementById("today").textContent=new Date().toLocaleDateString("en-US",{month:"long",day:"numeric",year:"numeric"}); renderStats(); renderChips(); renderGrid(); }
 
   document.getElementById("cat").addEventListener("focusout",function(e){
     if(reloading) return;
     var el=e.target; if(!el.dataset||el.dataset.f===undefined||!el.isContentEditable) return;
-    if(pendingReload){ data=pendingReload; pendingReload=null; reloading=true; render(); reloading=false; return; }
-    var dv=el.closest(".drive"); if(!dv) return; var d=find(dv.dataset.id); if(!d) return;
+    var dv=el.closest(".drive"); if(!dv) return;
+    // another tab wrote while this field was focused: merge THIS field's edit into the incoming record, then adopt it
+    if(pendingReload){
+      var incoming=pendingReload; pendingReload=null;
+      var tgt=null; if(incoming.drives) for(var i=0;i<incoming.drives.length;i++) if(incoming.drives[i].id===dv.dataset.id){ tgt=incoming.drives[i]; break; }
+      if(tgt){ var mf=el.dataset.f, mv=el.textContent.replace(/\u00a0/g," ").trim(); if(mf==="capacity"||mf==="used"){ var mp=parseSize(mv); if(mp!==null) tgt[mf]=mp; } else tgt[mf]=mv; }
+      data=incoming; writeThrough(); reloading=true; render(); reloading=false; return;
+    }
+    var d=find(dv.dataset.id); if(!d) return;
     var f=el.dataset.f, val=el.textContent.replace(/\u00a0/g," ").trim();
-    if(f==="capacity"||f==="used"){ d[f]=parseCap(val); } else d[f]=val;
-    save();
-    if(f==="capacity"||f==="used"||f==="label"||f==="location"||f==="contents") renderStats();
-    if(f==="capacity"||f==="used") renderGrid();
+    if(f==="capacity"||f==="used"){
+      var had=(+d.capacity||0)>0;
+      var p=parseSize(val);
+      if(p===null){ el.textContent=(d[f]?numStr(d[f]):""); scannote("That size wasn't understood — use a number with GB, TB or MB. Kept the previous value.","err"); return; }
+      d[f]=p; if(!save()) return;
+      renderStats();
+      var now=(+d.capacity||0)>0;
+      if(had!==now) renderGrid(); else { el.textContent=(d[f]?numStr(d[f]):""); refreshCard(d); }
+      return;
+    }
+    d[f]=val; if(!save()) return;
+    if(f==="label"||f==="location"||f==="contents") renderStats();
   });
   document.getElementById("cat").addEventListener("click",function(e){
     var cyc=e.target.closest("[data-cycle]");
-    if(cyc){ var dv=cyc.closest(".drive"); var d=find(dv.dataset.id); if(d){ var which=cyc.dataset.cycle; var arr=which==="type"?TYPES:STATUSES; var cur=d[which]||arr[0]; var i=arr.indexOf(cur); d[which]=arr[(i+1)%arr.length]; save(); render(); } return; }
+    if(cyc){ var dv=cyc.closest(".drive"); var d=find(dv.dataset.id); if(d){ var which=cyc.dataset.cycle; var arr=which==="type"?TYPES:STATUSES; var cur=d[which]||arr[0]; var i=arr.indexOf(cur); d[which]=arr[(i+1)%arr.length]; if(save()) render(); } return; }
     var del=e.target.closest("[data-del]");
-    if(del){ var dv2=del.closest(".drive"); data.drives=data.drives.filter(function(x){return x.id!==dv2.dataset.id;}); save(); render(); return; }
+    if(del){ var dv2=del.closest(".drive"); data.drives=data.drives.filter(function(x){return x.id!==dv2.dataset.id;}); if(save()) render(); return; }
     var fc=e.target.closest(".fchip");
     if(fc){ filter=fc.dataset.f; renderChips(); renderGrid(); return; }
   });
-  document.getElementById("add").addEventListener("click",function(){ data.drives.unshift({id:uid(),label:"",type:"SSD",status:"On hand",capacity:0,used:0,location:"",contents:"",notes:""}); filter="All"; q=""; document.getElementById("search").value=""; save(); render(); var f=document.querySelector(".drive .lb"); if(f) f.focus(); });
+  document.getElementById("add").addEventListener("click",function(){ data.drives.unshift({id:uid(),label:"",type:"SSD",status:"On hand",capacity:0,used:0,location:"",contents:"",notes:""}); resetViewState(); if(save()) render(); var f=document.querySelector(".drive .lb"); if(f) f.focus(); });
   document.getElementById("search").addEventListener("input",function(){ q=this.value.toLowerCase().trim(); renderGrid(); });
   document.getElementById("smode").addEventListener("click",function(e){ var btn=e.target.closest("[data-sm]"); if(!btn) return; smode=btn.dataset.sm; [].forEach.call(this.children,function(c){ c.classList.toggle("on",c.dataset.sm===smode); }); renderGrid(); });
-  document.getElementById("start").addEventListener("click",function(){ if(!data){ data={drives:[],rev:0}; save(); } showCat(); });
-  document.getElementById("example").addEventListener("click",function(){ data={drives:SAMPLE(),rev:0}; save(); showCat(); });
+  document.getElementById("start").addEventListener("click",function(){
+    var live=liveRecord();
+    if(hasRealData(live) && live.tab!==TABID){ data=live; resetViewState(); showCat(); scannote("Loaded the catalog another tab is already using.","ok"); return; }
+    data={drives:[],rev:Date.now(),tab:TABID}; writeThrough(); resetViewState(); showCat();
+  });
+  document.getElementById("example").addEventListener("click",function(){
+    var live=liveRecord();
+    if(hasRealData(live) && live.tab!==TABID){ data=live; resetViewState(); showCat(); scannote("This catalog already has "+live.drives.length+" drive"+(live.drives.length===1?"":"s")+" (from another tab) — loaded them. Use More → Reset first if you want the sample.","err"); return; }
+    data={drives:SAMPLE(),rev:Date.now(),tab:TABID}; writeThrough(); resetViewState(); showCat();
+  });
 
   // ---- scan a folder (Chrome/Edge File System Access; reads file list on-device only) ----
   function scannote(msg,cls){ var n=document.getElementById("scannote"); if(n){ n.textContent=msg||""; n.className="scannote"+(cls?" "+cls:""); } }
@@ -275,20 +344,37 @@
       var files=[]; walk(dir,"",files,15000).then(function(){
         var bytes=files.reduce(function(a,f){return a+(f.s||0);},0), gb=Math.round(bytes/1e9);
         data.drives.unshift({id:uid(),label:dir.name,type:"SSD",status:"On hand",capacity:0,used:gb,location:"",contents:"",notes:"",files:files,indexed:files.length});
-        q=""; filter="All"; document.getElementById("search").value=""; save(); render();
-        scannote("Indexed "+files.length.toLocaleString()+" files from “"+dir.name+"” ("+fmtCap(gb)+"). Search now covers every filename"+(files.length>=15000?" (first 15,000)":"")+".","ok");
+        resetViewState(); var ok=writeThrough(); render();
+        if(ok){ scannote("Indexed "+files.length.toLocaleString()+" files from “"+dir.name+"” ("+fmtCap(gb)+"). Search now covers every filename"+(files.length>=15000?" (first 15,000)":"")+".","ok"); }
+        else { scannote("Indexed "+files.length.toLocaleString()+" files, but your browser couldn't save a list this large on-device. It's shown for now — Export catalog (.json) to keep it, or scan a smaller folder.","err"); }
       });
     },function(){});
   }
   function exportCatalog(){ try{ var blob=new Blob([JSON.stringify({drives:data.drives},null,2)],{type:"application/json"}); var a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="drive-catalog-"+todayISOish()+".json"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){URL.revokeObjectURL(a.href);},2000); scannote("Catalog exported.","ok"); }catch(e){ scannote("Export failed.","err"); } }
-  function importCatalog(file){ var r=new FileReader(); r.onload=function(){ try{ var j=JSON.parse(r.result), arr=Array.isArray(j)?j:(j.drives||[]); if(!arr.length) throw 0; arr.forEach(function(d){ if(!d.id)d.id=uid(); }); data.drives=arr; save(); render(); scannote("Imported "+arr.length+" drive"+(arr.length===1?"":"s")+".","ok"); }catch(e){ scannote("That file isn't a valid catalog export.","err"); } }; r.readAsText(file); }
-  function sortDrives(by){ data.drives.sort(by==="name"?function(a,b){return (a.label||"").localeCompare(b.label||"");}:function(a,b){ function p(d){return (+d.capacity)?(+d.used/+d.capacity):(d.indexed?0.5:0);} return p(b)-p(a); }); save(); render(); }
+  function looksLikeDrive(d){ return !!(d && typeof d==="object" && !Array.isArray(d) && ("label" in d||"capacity" in d||"used" in d||"type" in d||"contents" in d||"location" in d||"files" in d)); }
+  function importCatalog(file){
+    var r=new FileReader();
+    r.onload=function(){
+      var j; try{ j=JSON.parse(r.result); }catch(e){ scannote("That file isn't valid JSON — nothing was changed.","err"); return; }
+      var arr = Array.isArray(j) ? j : (j && Array.isArray(j.drives) ? j.drives : null);
+      if(arr===null){ scannote("That file isn't a catalog export — nothing was changed.","err"); return; }
+      if(arr.length && !arr.every(looksLikeDrive)){ scannote("That file doesn't look like a drive catalog — nothing was changed.","err"); return; }
+      if(!arr.length && data && data.drives && data.drives.length){ scannote("That backup is empty. To clear your "+data.drives.length+" drive"+(data.drives.length===1?"":"s")+", use More → Reset instead.","err"); return; }
+      arr.forEach(function(d){ if(!d.id)d.id=uid(); if(d.capacity!=null){ var c=parseSize(d.capacity); d.capacity=c===null?0:c; } if(d.used!=null){ var u=parseSize(d.used); d.used=u===null?0:u; } });
+      data={drives:arr,rev:Date.now(),tab:TABID}; writeThrough(); resetViewState(); render();
+      scannote("Imported "+arr.length+" drive"+(arr.length===1?"":"s")+".","ok");
+    };
+    r.readAsText(file);
+  }
+  function sortDrives(by){ data.drives.sort(by==="name"?function(a,b){return (a.label||"").localeCompare(b.label||"");}:function(a,b){ function p(d){return (+d.capacity)?(+d.used/+d.capacity):(d.indexed?0.5:0);} return p(b)-p(a); }); if(save()) render(); }
   function todayISOish(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+  function resetViewState(){ filter="All"; q=""; smode="all"; var s=document.getElementById("search"); if(s)s.value=""; var seg=document.getElementById("smode"); if(seg)[].forEach.call(seg.children,function(c){c.classList.toggle("on",c.dataset.sm==="all");}); resetArmed=false; if(resetT){clearTimeout(resetT);resetT=null;} scannote(""); }
   var resetArmed=false, resetT=null;
-  function doReset(){ if(!resetArmed){ resetArmed=true; scannote("Tap Reset again to clear the whole catalog.","err"); resetT=setTimeout(function(){resetArmed=false;scannote("");},4500); return; } clearTimeout(resetT); resetArmed=false; data=null; try{localStorage.setItem(LS,JSON.stringify({cleared:true,rev:Date.now(),tab:TABID}));}catch(e){} document.getElementById("menu").hidden=true; showPanel(); }
+  function doReset(){ if(!resetArmed){ resetArmed=true; scannote("Tap Reset again to clear the whole catalog.","err"); resetT=setTimeout(function(){resetArmed=false;scannote("");},4500); return; } clearTimeout(resetT); resetArmed=false; data=null; try{localStorage.setItem(LS,JSON.stringify({cleared:true,rev:Date.now(),tab:TABID}));}catch(e){} document.getElementById("menu").hidden=true; resetViewState(); showPanel(); }
   document.getElementById("scan").addEventListener("click",scan);
   var menuEl=document.getElementById("menu");
-  document.getElementById("menubtn").addEventListener("click",function(e){ e.stopPropagation(); menuEl.hidden=!menuEl.hidden; });
+  function openMenu(){ menuEl.hidden=false; menuEl.style.left="0px"; menuEl.style.right="auto"; var r=menuEl.getBoundingClientRect(), vw=document.documentElement.clientWidth; if(r.right>vw-8){ menuEl.style.left=(-(r.right-(vw-8)))+"px"; } }
+  document.getElementById("menubtn").addEventListener("click",function(e){ e.stopPropagation(); if(menuEl.hidden) openMenu(); else menuEl.hidden=true; });
   document.addEventListener("click",function(e){ if(!menuEl.hidden && !e.target.closest(".menuwrap")) menuEl.hidden=true; });
   menuEl.addEventListener("click",function(e){ var btn=e.target.closest("[data-m]"); if(!btn) return; var m=btn.dataset.m;
     if(m==="reset"){ doReset(); return; }
@@ -302,7 +388,7 @@
 
   window.addEventListener("storage",function(e){
     if(e.key!==LS) return; var cur=null; try{cur=JSON.parse(e.newValue||"null");}catch(_){cur=null;} if(!cur) return;
-    if(cur.cleared){ if(!data||!data.rev||(cur.rev&&cur.rev>data.rev)){ reloading=true; data=null; showPanel(); reloading=false; } return; }
+    if(cur.cleared){ if(!data||!data.rev||(cur.rev&&cur.rev>data.rev)){ reloading=true; data=null; pendingReload=null; showPanel(); reloading=false; } return; }
     if(cur.drives===undefined) return;
     if(data && data.rev && cur.rev && cur.rev<=data.rev) return;
     if(document.getElementById("cat").style.display==="none"){ data=cur; return; }
