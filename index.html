@@ -68,7 +68,11 @@
   .fchip{font-size:12.5px;font-weight:600;color:var(--muted);border:1px solid var(--line);border-radius:30px;padding:7px 14px}
   .fchip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
   .sp{flex:1}
-  .search{border:1px solid var(--line);border-radius:30px;padding:9px 16px;font:inherit;font-size:14px;min-width:220px;background:var(--card);color:var(--ink)}
+  .segmented{display:inline-flex;border:1px solid var(--line);border-radius:30px;overflow:hidden;background:var(--card)}
+  .segmented button{font-size:12.5px;font-weight:600;color:var(--muted);padding:9px 13px}
+  .segmented button+button{border-left:1px solid var(--line)}
+  .segmented button.on{background:var(--ink);color:#fff}
+  .search{border:1px solid var(--line);border-radius:30px;padding:9px 16px;font:inherit;font-size:14px;min-width:180px;background:var(--card);color:var(--ink)}
   .search:focus{outline:none;border-color:var(--ink)}
 
   .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
@@ -141,7 +145,8 @@
     <div class="bar">
       <div class="chips" id="chips"></div>
       <span class="sp"></span>
-      <input class="search" id="search" placeholder="Search drives, projects & filenames…" spellcheck="false">
+      <div class="segmented" id="smode" title="Search by folder or filename"><button data-sm="all" class="on">All</button><button data-sm="folders">Folders</button><button data-sm="files">Files</button></div>
+      <input class="search" id="search" placeholder="Search…" spellcheck="false">
     </div>
     <div class="grid" id="grid"></div>
     <footer>A free tool from <a href="https://mv2prod.co" target="_blank" rel="noopener">MV2 Productions</a>. Built with Claude. Your catalog stays on your device.</footer>
@@ -151,7 +156,7 @@
 <script>
 (function(){
   "use strict";
-  var LS="mv2drivecat.v1"; var data=null; var filter="All", q="";
+  var LS="mv2drivecat.v1"; var data=null; var filter="All", q="", smode="all";
   var TABID=Math.random().toString(36).slice(2)+Date.now().toString(36); var reloading=false, pendingReload=null;
   var TYPES=["SSD","HDD","CFexpress","SD card","RAID","NAS","LTO"];
   var STATUSES=["On hand","With client","Archived","Off-site"];
@@ -192,13 +197,17 @@
     document.getElementById("chips").innerHTML=items.map(function(s){ return '<button class="fchip'+(filter===s?" on":"")+'" data-f="'+esc(s)+'">'+esc(s)+'</button>'; }).join("");
   }
   function fileHits(d,qq){ if(!qq||!d.files) return []; var out=[]; for(var i=0;i<d.files.length;i++){ if((d.files[i].n||"").toLowerCase().indexOf(qq)>=0) out.push(d.files[i].n); } return out; }
+  function folderHits(d,qq){ if(!qq||!d.files) return []; var set={},out=[]; d.files.forEach(function(f){ var p=(f.p||""),j=p.lastIndexOf("/"); if(j>0){ var dir=p.slice(0,j); if(dir.toLowerCase().indexOf(qq)>=0 && !set[dir]){ set[dir]=1; out.push(dir); } } }); return out; }
+  function matchDrive(d){
+    if(filter!=="All" && (d.status||"On hand")!==filter) return false;
+    if(!q) return true;
+    var fields=(d.label+" "+d.type+" "+d.location+" "+d.contents+" "+(d.notes||"")).toLowerCase();
+    if(smode==="files") return !!(d.files&&d.files.some(function(f){return (f.n||"").toLowerCase().indexOf(q)>=0;}));
+    if(smode==="folders") return fields.indexOf(q)>=0 || !!(d.files&&d.files.some(function(f){var p=(f.p||"").toLowerCase(),j=p.lastIndexOf("/");return j>0&&p.slice(0,j).indexOf(q)>=0;}));
+    return fields.indexOf(q)>=0 || !!(d.files&&d.files.some(function(f){return (f.n||"").toLowerCase().indexOf(q)>=0||(f.p||"").toLowerCase().indexOf(q)>=0;}));
+  }
   function renderGrid(){
-    var rows=data.drives.filter(function(d){
-      if(filter!=="All" && (d.status||"On hand")!==filter) return false;
-      if(q){ var s=(d.label+" "+d.type+" "+d.location+" "+d.contents+" "+(d.notes||"")).toLowerCase();
-        if(s.indexOf(q)<0 && !(d.files&&d.files.some(function(f){return (f.n||"").toLowerCase().indexOf(q)>=0;}))) return false; }
-      return true;
-    });
+    var rows=data.drives.filter(matchDrive);
     var h="";
     if(!rows.length){ h='<div class="empty">No drives'+(filter!=="All"?' that are "'+esc(filter)+'"':'')+(q?' matching "'+esc(q)+'"':'')+'. Tap <b>+ Add drive</b> or <b>Scan a folder</b>.</div>'; }
     rows.forEach(function(d){
@@ -219,7 +228,10 @@
       h+='<div class="meta"><span class="lab">Where</span><span class="v" contenteditable data-f="location" data-ph="shelf / case / location">'+esc(d.location||"")+'</span></div>'+
         '<div class="meta"><span class="lab">On it</span><span class="v conts" contenteditable data-f="contents" data-ph="projects, cards, clips…">'+esc(d.contents||"")+'</span></div>'+
         '<div class="meta"><span class="lab">Note</span><span class="v notes" contenteditable data-f="notes" data-ph="add a note">'+esc(d.notes||"")+'</span></div>';
-      if(q){ var fm=fileHits(d,q); if(fm.length){ h+='<div class="matches"><b>'+fm.length.toLocaleString()+'</b> matching file'+(fm.length===1?"":"s")+': '+esc(fm.slice(0,6).join(", "))+(fm.length>6?" …":"")+'</div>'; } }
+      if(q){
+        if(smode!=="folders"){ var fm=fileHits(d,q); if(fm.length){ h+='<div class="matches"><b>'+fm.length.toLocaleString()+'</b> file'+(fm.length===1?"":"s")+': '+esc(fm.slice(0,6).join(", "))+(fm.length>6?" …":"")+'</div>'; } }
+        if(smode!=="files"){ var fd=folderHits(d,q); if(fd.length){ h+='<div class="matches"><b>'+fd.length+'</b> folder'+(fd.length===1?"":"s")+': '+esc(fd.slice(0,6).join("  ·  "))+(fd.length>6?" …":"")+'</div>'; } }
+      }
       h+='</div>';
     });
     document.getElementById("grid").innerHTML=h;
@@ -247,6 +259,7 @@
   });
   document.getElementById("add").addEventListener("click",function(){ data.drives.unshift({id:uid(),label:"",type:"SSD",status:"On hand",capacity:0,used:0,location:"",contents:"",notes:""}); filter="All"; q=""; document.getElementById("search").value=""; save(); render(); var f=document.querySelector(".drive .lb"); if(f) f.focus(); });
   document.getElementById("search").addEventListener("input",function(){ q=this.value.toLowerCase().trim(); renderGrid(); });
+  document.getElementById("smode").addEventListener("click",function(e){ var btn=e.target.closest("[data-sm]"); if(!btn) return; smode=btn.dataset.sm; [].forEach.call(this.children,function(c){ c.classList.toggle("on",c.dataset.sm===smode); }); renderGrid(); });
   document.getElementById("start").addEventListener("click",function(){ if(!data){ data={drives:[],rev:0}; save(); } showCat(); });
   document.getElementById("example").addEventListener("click",function(){ data={drives:SAMPLE(),rev:0}; save(); showCat(); });
 
@@ -298,9 +311,9 @@
   });
 
   function SAMPLE(){ return [
-    {id:uid(),label:"RED A-CAM 01",type:"CFexpress",status:"On hand",capacity:660,used:612,location:"Camera case · card wallet",contents:"Lumen Athletic — brand film, Day 1 R3D",notes:"offload verified"},
+    {id:uid(),label:"RED A-CAM 01",type:"CFexpress",status:"On hand",capacity:660,used:612,location:"Camera case · card wallet",contents:"Lumen Athletic — brand film, Day 1 R3D",notes:"offload verified",indexed:5,files:[{n:"A001_C001.R3D",p:"LUMEN_DAY1/A001/A001_C001.R3D",s:0},{n:"A001_C002.R3D",p:"LUMEN_DAY1/A001/A001_C002.R3D",s:0},{n:"A001_C003.R3D",p:"LUMEN_DAY1/A001/A001_C003.R3D",s:0},{n:"A002_C001.R3D",p:"LUMEN_DAY1/A002/A002_C001.R3D",s:0},{n:"sound_roll_01.wav",p:"LUMEN_DAY1/AUDIO/sound_roll_01.wav",s:0}]},
     {id:uid(),label:"Shuttle SSD 1",type:"SSD",status:"With client",capacity:2000,used:1740,location:"shipped to Harbor & Vine",contents:"Harbor & Vine launch reel — finals + selects",notes:"return by Jan 5"},
-    {id:uid(),label:"Project RAID",type:"RAID",status:"On hand",capacity:24000,used:15200,location:"edit bay",contents:"active edits: Nova Health, Vero Events, Pulse promo",notes:"RAID-5, 4×8TB"},
+    {id:uid(),label:"Project RAID",type:"RAID",status:"On hand",capacity:24000,used:15200,location:"edit bay",contents:"active edits: Nova Health, Vero Events, Pulse promo",notes:"RAID-5, 4×8TB",indexed:4,files:[{n:"NovaHealth_interview_01.mov",p:"NOVA_HEALTH/edit/interviews/NovaHealth_interview_01.mov",s:0},{n:"NovaHealth_broll_select.mov",p:"NOVA_HEALTH/edit/selects/NovaHealth_broll_select.mov",s:0},{n:"VeroEvents_highlight_v3.mp4",p:"VERO_EVENTS/exports/VeroEvents_highlight_v3.mp4",s:0},{n:"Pulse_promo_FINAL.mov",p:"PULSE_PROMO/exports/Pulse_promo_FINAL.mov",s:0}]},
     {id:uid(),label:"Archive HDD 07",type:"HDD",status:"Archived",capacity:8000,used:7850,location:"shelf B · bin 3",contents:"2026 Q3 — Cedar & Oak, Mesa Coffee, weddings",notes:"cold storage, label printed"},
     {id:uid(),label:"B-CAM SD 04",type:"SD card",status:"On hand",capacity:256,used:88,location:"Camera case · card wallet",contents:"B-roll + interviews, Atlas Realty",notes:""},
     {id:uid(),label:"Backup SSD 2",type:"SSD",status:"Off-site",capacity:4000,used:3100,location:"home safe (off-site copy)",contents:"mirror of Archive HDD 07 + RAID selects",notes:"2nd copy, 3-2-1"},

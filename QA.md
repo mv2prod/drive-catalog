@@ -18,9 +18,12 @@ Click **Load sample data**. Each card is a drive: label, type pill, status pill 
 ## 2 · Folder scan (Chrome/Edge)
 - Click **Scan a folder**, pick a folder with some files. Expected: a new card "indexed N files · X GB", nothing uploaded (check the Network tab — there should be **no upload**), and a clear status message. Try a big folder (thousands of files) — does it stay responsive and cap sensibly? In Safari/Firefox (no API), does it show a friendly "needs Chrome/Edge" message instead of failing silently?
 
-## 3 · Search (fields + filenames)
-- Search a client/project/location — matches the right drives.
-- After a scan, search a **filename** — the drive with that file surfaces and shows "N matching files: …". Clear search — all drives return. Case-insensitive, partial matches.
+## 3 · Search + the Folders / Files toggle
+- A segmented **All / Folders / Files** control sits next to the search box (for editors who think in folders vs. filenames).
+- **Files**: searching a clip/filename surfaces the drive and shows "N files: …"; a folder name should NOT match in this mode.
+- **Folders**: searching a folder/project name surfaces the drive and shows "N folders: …" (the directory paths); a bare filename should NOT match in this mode.
+- **All**: matches drive fields, folder paths and filenames together.
+- Clear search — all drives return. Case-insensitive, partial. (Folder/file results need an indexed drive — the sample seeds a couple, or use Scan a folder.)
 
 ## 4 · Toolbar menu
 - **Sort A→Z** and **Sort by fullest** reorder correctly and persist.
