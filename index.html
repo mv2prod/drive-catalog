@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Drive Catalog — MV2 Productions</title>
+<meta name="description" content="Catalog every hard drive, SSD and memory card — what's on it, how full it is, and where it lives. Search your whole shelf in seconds. Free, offline, no sign-up.">
+<style>
+  :root{--paper:#fbfaf8;--card:#fff;--ink:#141210;--muted:#837b72;--rule:#e7e3dc;--line:#ded8cf;--accent:#B00D23;--accent2:#8c0a1b;--chip:#f3efe9;}
+  *{margin:0;padding:0;box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+  body{background:var(--paper);color:var(--ink);font-family:"Helvetica Neue",Arial,system-ui,sans-serif;-webkit-font-smoothing:antialiased;line-height:1.4;padding:0 22px 110px;overflow-x:hidden}
+  .wrap{max-width:1000px;margin:0 auto}
+  .serif{font-family:Georgia,"Times New Roman",serif;font-style:italic}
+  a{color:inherit;text-decoration:none}
+  [contenteditable]{outline:none;border-radius:3px}
+  [contenteditable]:hover{box-shadow:0 0 0 1px var(--line)}
+  [contenteditable]:focus{box-shadow:0 0 0 1.5px var(--accent);background:#fff}
+  [contenteditable][data-ph]:empty:before{content:attr(data-ph);color:var(--muted);opacity:.5}
+  button{font:inherit;cursor:pointer;border:none;background:none}
+
+  header.in{padding:44px 0 6px;max-width:680px;margin:0 auto}
+  .brand{display:flex;align-items:center;gap:10px;margin-bottom:24px}
+  .brand .wm{font-weight:800;font-size:17px;letter-spacing:-.01em}
+  .brand .t{font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--muted);font-weight:700}
+  h1.big{font-weight:800;font-size:clamp(32px,7vw,52px);line-height:1;letter-spacing:-.03em;margin-bottom:14px}
+  .lede{max-width:48ch;color:var(--muted);font-size:15px}
+  .row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:24px}
+  .btn{background:var(--accent);color:#fff;border-radius:40px;padding:13px 26px;font-size:15px;font-weight:700;transition:filter .12s}
+  .btn:hover{filter:brightness(1.08)}
+  .ghostbtn{background:none;color:var(--ink);border:1px solid var(--line);border-radius:40px;padding:11px 20px;font-size:14px;font-weight:600}
+  .ghostbtn:hover{border-color:var(--ink)}
+  .linkbtn{background:none;color:var(--accent);font-size:14px;font-weight:700;text-decoration:underline;text-underline-offset:3px;padding:6px 0}
+
+  #cat{display:none}
+  .top{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;padding:34px 0 18px;border-bottom:2px solid var(--ink)}
+  .top .wordmark{font-weight:800;font-size:clamp(26px,4vw,36px);letter-spacing:-.03em}
+  .top .wordmark .serif{font-weight:400}
+  .top .rt{text-align:right}
+  .top .ey{font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--muted);font-weight:700}
+  .top .dt{font-weight:700;font-size:13px;margin-top:3px}
+
+  .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:22px}
+  .tile{background:var(--card);border:1px solid var(--rule);border-radius:14px;padding:18px}
+  .tile .k{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:700}
+  .tile .v{font-weight:800;font-size:32px;line-height:1;letter-spacing:-.02em;margin-top:9px;font-variant-numeric:tabular-nums}
+  .tile .s{font-size:12px;color:var(--muted);margin-top:6px}
+  .tile.flag .v{color:var(--accent)}
+
+  .fineprint{margin-top:16px;font-size:12px;line-height:1.6;color:var(--muted);max-width:52ch}
+  .fineprint b{color:var(--ink);font-weight:700} .fineprint a{color:var(--accent);font-weight:700;text-decoration:underline;text-underline-offset:2px}
+  .actions{display:flex;flex-wrap:wrap;gap:9px;align-items:center;margin-top:22px}
+  .actbtn{border:1px solid var(--line);color:var(--ink);background:var(--card);border-radius:30px;padding:9px 16px;font-size:13.5px;font-weight:600}
+  .actbtn:hover{border-color:var(--ink)}
+  .actbtn.primary{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .menuwrap{position:relative}
+  .menu{position:absolute;top:calc(100% + 6px);left:0;z-index:20;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px;min-width:200px;box-shadow:0 8px 24px rgba(20,17,16,.12)}
+  .menu button{display:block;width:100%;text-align:left;padding:9px 12px;font-size:13.5px;font-weight:600;color:var(--ink);border-radius:8px}
+  .menu button:hover{background:var(--chip)} .menu button.danger{color:var(--accent)}
+  .scannote{font-size:12px;color:var(--muted);font-weight:600;flex:1 1 100%;margin-top:2px}
+  .scannote.ok{color:var(--accent2)} .scannote.err{color:var(--accent)}
+  .matches{margin-top:10px;font-size:12px;color:var(--accent2);background:#fbe7ea;border-radius:8px;padding:8px 11px;overflow-wrap:anywhere}
+  .matches b{color:var(--ink)}
+  .idx{font-size:12px;color:var(--muted);margin-top:12px;font-variant-numeric:tabular-nums}
+  .idx b{color:var(--ink);font-weight:700}
+  .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:20px 0 10px}
+  .chips{display:flex;flex-wrap:wrap;gap:7px}
+  .fchip{font-size:12.5px;font-weight:600;color:var(--muted);border:1px solid var(--line);border-radius:30px;padding:7px 14px}
+  .fchip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .sp{flex:1}
+  .search{border:1px solid var(--line);border-radius:30px;padding:9px 16px;font:inherit;font-size:14px;min-width:220px;background:var(--card);color:var(--ink)}
+  .search:focus{outline:none;border-color:var(--ink)}
+
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .drive{background:var(--card);border:1px solid var(--rule);border-radius:14px;padding:16px 18px;position:relative}
+  .dh{display:flex;align-items:baseline;gap:9px;flex-wrap:wrap;padding-right:26px}
+  .dh .lb{font-weight:800;font-size:18px;letter-spacing:-.01em;overflow-wrap:anywhere}
+  .typ{font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);background:var(--chip);border-radius:20px;padding:4px 9px}
+  .status{font-size:10px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;padding:4px 10px;border-radius:20px;border:1px solid transparent;margin-left:auto}
+  .status.Onhand{background:var(--chip);color:var(--muted)}
+  .status.Withclient{background:var(--accent);color:#fff}
+  .status.Archived{background:var(--ink);color:#fff}
+  .status.Offsite{background:none;color:var(--ink);border-color:var(--line)}
+  .cap{display:flex;justify-content:space-between;align-items:baseline;margin-top:12px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .cap b{color:var(--ink);font-weight:700}
+  .usebar{height:7px;background:var(--chip);border-radius:4px;overflow:hidden;margin-top:6px}
+  .usebar i{display:block;height:100%;background:var(--ink)}
+  .usebar i.full{background:var(--accent)}
+  .meta{display:flex;gap:7px;align-items:baseline;margin-top:12px;font-size:13px}
+  .meta .lab{font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:700;flex:0 0 auto;padding-top:2px}
+  .meta .v{overflow-wrap:anywhere}
+  .conts{color:var(--ink)} .notes{color:var(--muted)}
+  .del{position:absolute;top:12px;right:12px;width:24px;height:24px;border-radius:50%;border:1px solid var(--rule);color:var(--muted);font-size:11px;opacity:.55}
+  .del:hover{opacity:1;border-color:var(--accent);color:var(--accent)}
+  .empty{grid-column:1/-1;padding:30px 4px;color:var(--muted);font-size:14px}
+
+  .addrow{margin-top:16px}
+  .addbtn{border:1px dashed var(--line);color:var(--muted);border-radius:30px;padding:9px 18px;font-size:13px;font-weight:600}
+  .addbtn:hover{border-color:var(--ink);color:var(--ink)}
+  .toolbar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:40px;padding-top:20px;border-top:1px solid var(--line)}
+  footer{margin-top:30px;padding-top:18px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted)}
+  footer a{color:var(--accent);font-weight:700}
+
+  @media(max-width:760px){ .tiles{grid-template-columns:1fr 1fr} .grid{grid-template-columns:1fr} }
+  @media print{ .brand,.row,.bar,.addrow,.toolbar,.del,.linkbtn{display:none!important} body{padding:0} .search,.fchip{display:none} .drive{break-inside:avoid} }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="in" id="panel">
+    <div class="brand"><span class="wm">MV2</span><span class="t">Drive Catalog</span></div>
+    <h1 class="big">Find any footage,<br>without plugging in.</h1>
+    <p class="lede">Catalog every hard drive, SSD and memory card — what's on it, how full it is, and where it lives on the shelf. Then search your whole library in seconds. Tap anything to edit. Free, works offline, nothing saved to a server.</p>
+    <div class="row"><button class="btn" id="start">Open the catalog</button><button class="linkbtn" id="example">Load sample data</button></div>
+    <p class="fineprint">Honest note: this is a lightweight, offline <b>web</b> catalog you keep up by hand (plus an optional in-browser folder scan). It is <b>not</b> a background indexer — it can't live in your menu bar or auto-scan drives the way a native app can. Want the real thing? The <a href="https://github.com/mv2prod/drive-catalog/blob/main/PROMPT.md" target="_blank" rel="noopener">build prompt</a> includes a full blueprint to build a native, auto-scanning, menu-bar version for yourself.</p>
+  </header>
+
+  <div id="cat">
+    <div class="top">
+      <div class="wordmark"><span class="serif">Drive Catalog</span></div>
+      <div class="rt"><div class="ey">Updated</div><div class="dt" id="today"></div></div>
+    </div>
+    <div class="tiles" id="tiles"></div>
+    <div class="actions">
+      <button class="actbtn primary" id="add">+ Add drive</button>
+      <button class="actbtn" id="scan">⌁ Scan a folder</button>
+      <div class="menuwrap"><button class="actbtn" id="menubtn">More ▾</button>
+        <div class="menu" id="menu" hidden>
+          <button data-m="sortname">Sort A→Z</button>
+          <button data-m="sortfull">Sort by fullest</button>
+          <button data-m="export">Export catalog (.json)</button>
+          <button data-m="import">Import catalog (.json)</button>
+          <button data-m="print">Print / Save PDF</button>
+          <button data-m="reset" class="danger">Reset</button>
+        </div>
+      </div>
+      <span class="scannote" id="scannote"></span>
+      <input type="file" id="importfile" accept="application/json,.json" hidden>
+    </div>
+    <div class="bar">
+      <div class="chips" id="chips"></div>
+      <span class="sp"></span>
+      <input class="search" id="search" placeholder="Search drives, projects & filenames…" spellcheck="false">
+    </div>
+    <div class="grid" id="grid"></div>
+    <footer>A free tool from <a href="https://mv2prod.co" target="_blank" rel="noopener">MV2 Productions</a>. Built with Claude. Your catalog stays on your device.</footer>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var LS="mv2drivecat.v1"; var data=null; var filter="All", q="";
+  var TABID=Math.random().toString(36).slice(2)+Date.now().toString(36); var reloading=false, pendingReload=null;
+  var TYPES=["SSD","HDD","CFexpress","SD card","RAID","NAS","LTO"];
+  var STATUSES=["On hand","With client","Archived","Off-site"];
+  var SKEY={"On hand":"Onhand","With client":"Withclient","Archived":"Archived","Off-site":"Offsite"};
+
+  function uid(){ return "d"+Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
+  function load(){ try{return JSON.parse(localStorage.getItem(LS));}catch(e){return null;} }
+  function save(){
+    try{
+      if(!data){ localStorage.setItem(LS,JSON.stringify({cleared:true,rev:Date.now(),tab:TABID})); return; }
+      var cur=null; try{cur=JSON.parse(localStorage.getItem(LS)||"null");}catch(_){cur=null;}
+      if(cur && cur.rev && data.rev && cur.rev>data.rev && cur.tab!==TABID){ reloading=true; if(cur.cleared){data=null;showPanel();} else {data=cur; if(document.getElementById("cat").style.display!=="none") render();} reloading=false; return; }
+      data.rev=Math.max((data.rev||0)+1,Date.now()); data.tab=TABID;
+      localStorage.setItem(LS,JSON.stringify(data));
+    }catch(e){}
+  }
+  function esc(s){var d=document.createElement("div");d.textContent=(s==null?"":s);return d.innerHTML;}
+  function find(id){ for(var i=0;i<data.drives.length;i++) if(data.drives[i].id===id) return data.drives[i]; return null; }
+  function parseCap(s){ s=String(s).toLowerCase(); var n=parseFloat(s.replace(/[^0-9.]/g,"")); if(isNaN(n))return 0; if(/tb/.test(s))return Math.round(n*1000); if(/pb/.test(s))return Math.round(n*1e6); return Math.round(n); }
+  function fmtCap(gb){ gb=+gb||0; if(gb>=1000){ var tb=gb/1000; return (tb%1?tb.toFixed(1):tb)+" TB"; } return gb+" GB"; }
+
+  function counts(){
+    var n=data.drives.length, cap=0, used=0, wc=0;
+    data.drives.forEach(function(d){ cap+=(+d.capacity||0); used+=Math.min(+d.used||0,+d.capacity||0); if(d.status==="With client")wc++; });
+    return {n:n,cap:cap,used:used,free:Math.max(0,cap-used),wc:wc};
+  }
+  function renderStats(){
+    var c=counts();
+    document.getElementById("tiles").innerHTML=
+      tile("Drives & cards",c.n,"in your library")+
+      tile("Total capacity",fmtCap(c.cap),c.cap?Math.round(c.used/c.cap*100)+"% used":"—")+
+      tile("Free space",fmtCap(c.free),"across all drives")+
+      tile("With a client",c.wc,c.wc?"out of your hands":"all accounted for",c.wc>0);
+  }
+  function tile(k,v,s,flag){ return '<div class="tile'+(flag?' flag':'')+'"><div class="k">'+k+'</div><div class="v">'+esc(v)+'</div><div class="s">'+esc(s)+'</div></div>'; }
+  function renderChips(){
+    var items=["All"].concat(STATUSES);
+    document.getElementById("chips").innerHTML=items.map(function(s){ return '<button class="fchip'+(filter===s?" on":"")+'" data-f="'+esc(s)+'">'+esc(s)+'</button>'; }).join("");
+  }
+  function fileHits(d,qq){ if(!qq||!d.files) return []; var out=[]; for(var i=0;i<d.files.length;i++){ if((d.files[i].n||"").toLowerCase().indexOf(qq)>=0) out.push(d.files[i].n); } return out; }
+  function renderGrid(){
+    var rows=data.drives.filter(function(d){
+      if(filter!=="All" && (d.status||"On hand")!==filter) return false;
+      if(q){ var s=(d.label+" "+d.type+" "+d.location+" "+d.contents+" "+(d.notes||"")).toLowerCase();
+        if(s.indexOf(q)<0 && !(d.files&&d.files.some(function(f){return (f.n||"").toLowerCase().indexOf(q)>=0;}))) return false; }
+      return true;
+    });
+    var h="";
+    if(!rows.length){ h='<div class="empty">No drives'+(filter!=="All"?' that are "'+esc(filter)+'"':'')+(q?' matching "'+esc(q)+'"':'')+'. Tap <b>+ Add drive</b> or <b>Scan a folder</b>.</div>'; }
+    rows.forEach(function(d){
+      var cap=+d.capacity||0, usedShown=+d.used||0, used=cap?Math.min(usedShown,cap):usedShown, pct=cap?Math.round(used/cap*100):0, sk=SKEY[d.status||"On hand"]||"Onhand";
+      h+='<div class="drive" data-id="'+d.id+'">'+
+        '<button class="del" data-del title="Delete">✕</button>'+
+        '<div class="dh"><span class="lb" contenteditable data-f="label" data-ph="Drive label">'+esc(d.label||"")+'</span>'+
+          '<button class="typ" data-cycle="type">'+esc(d.type||"SSD")+'</button>'+
+          '<button class="status '+sk+'" data-cycle="status">'+esc(d.status||"On hand")+'</button></div>';
+      if(cap>0){
+        h+='<div class="cap"><span><b contenteditable data-f="used" data-ph="0">'+(usedShown||"")+'</b> / <span contenteditable data-f="capacity" data-ph="cap">'+cap+'</span> GB used</span><span>'+pct+'%</span></div>'+
+           '<div class="usebar"><i class="'+(pct>=90?"full":"")+'" style="width:'+pct+'%"></i></div>';
+      } else if(d.indexed){
+        h+='<div class="idx"><b>'+(+d.indexed).toLocaleString()+'</b> files indexed · '+fmtCap(usedShown)+' · <span contenteditable data-f="capacity" data-ph="+ capacity (GB)"></span></div>';
+      } else {
+        h+='<div class="cap"><span><b contenteditable data-f="used" data-ph="0">'+(usedShown||"")+'</b> / <span contenteditable data-f="capacity" data-ph="cap"></span> GB used</span><span></span></div>';
+      }
+      h+='<div class="meta"><span class="lab">Where</span><span class="v" contenteditable data-f="location" data-ph="shelf / case / location">'+esc(d.location||"")+'</span></div>'+
+        '<div class="meta"><span class="lab">On it</span><span class="v conts" contenteditable data-f="contents" data-ph="projects, cards, clips…">'+esc(d.contents||"")+'</span></div>'+
+        '<div class="meta"><span class="lab">Note</span><span class="v notes" contenteditable data-f="notes" data-ph="add a note">'+esc(d.notes||"")+'</span></div>';
+      if(q){ var fm=fileHits(d,q); if(fm.length){ h+='<div class="matches"><b>'+fm.length.toLocaleString()+'</b> matching file'+(fm.length===1?"":"s")+': '+esc(fm.slice(0,6).join(", "))+(fm.length>6?" …":"")+'</div>'; } }
+      h+='</div>';
+    });
+    document.getElementById("grid").innerHTML=h;
+  }
+  function render(){ document.getElementById("today").textContent=new Date().toLocaleDateString("en-US",{month:"long",day:"numeric",year:"numeric"}); renderStats(); renderChips(); renderGrid(); }
+
+  document.getElementById("cat").addEventListener("focusout",function(e){
+    if(reloading) return;
+    var el=e.target; if(!el.dataset||el.dataset.f===undefined||!el.isContentEditable) return;
+    if(pendingReload){ data=pendingReload; pendingReload=null; reloading=true; render(); reloading=false; return; }
+    var dv=el.closest(".drive"); if(!dv) return; var d=find(dv.dataset.id); if(!d) return;
+    var f=el.dataset.f, val=el.textContent.replace(/\u00a0/g," ").trim();
+    if(f==="capacity"||f==="used"){ d[f]=parseCap(val); } else d[f]=val;
+    save();
+    if(f==="capacity"||f==="used"||f==="label"||f==="location"||f==="contents") renderStats();
+    if(f==="capacity"||f==="used") renderGrid();
+  });
+  document.getElementById("cat").addEventListener("click",function(e){
+    var cyc=e.target.closest("[data-cycle]");
+    if(cyc){ var dv=cyc.closest(".drive"); var d=find(dv.dataset.id); if(d){ var which=cyc.dataset.cycle; var arr=which==="type"?TYPES:STATUSES; var cur=d[which]||arr[0]; var i=arr.indexOf(cur); d[which]=arr[(i+1)%arr.length]; save(); render(); } return; }
+    var del=e.target.closest("[data-del]");
+    if(del){ var dv2=del.closest(".drive"); data.drives=data.drives.filter(function(x){return x.id!==dv2.dataset.id;}); save(); render(); return; }
+    var fc=e.target.closest(".fchip");
+    if(fc){ filter=fc.dataset.f; renderChips(); renderGrid(); return; }
+  });
+  document.getElementById("add").addEventListener("click",function(){ data.drives.unshift({id:uid(),label:"",type:"SSD",status:"On hand",capacity:0,used:0,location:"",contents:"",notes:""}); filter="All"; q=""; document.getElementById("search").value=""; save(); render(); var f=document.querySelector(".drive .lb"); if(f) f.focus(); });
+  document.getElementById("search").addEventListener("input",function(){ q=this.value.toLowerCase().trim(); renderGrid(); });
+  document.getElementById("start").addEventListener("click",function(){ if(!data){ data={drives:[],rev:0}; save(); } showCat(); });
+  document.getElementById("example").addEventListener("click",function(){ data={drives:SAMPLE(),rev:0}; save(); showCat(); });
+
+  // ---- scan a folder (Chrome/Edge File System Access; reads file list on-device only) ----
+  function scannote(msg,cls){ var n=document.getElementById("scannote"); if(n){ n.textContent=msg||""; n.className="scannote"+(cls?" "+cls:""); } }
+  function walk(handle,prefix,out,cap){
+    return (async function(){ try{ for await (const entry of handle.values()){ if(out.length>=cap) return; if(entry.kind==="file"){ var sz=0; try{ var f=await entry.getFile(); sz=f.size; }catch(e){} out.push({n:entry.name,p:prefix+entry.name,s:sz}); } else if(entry.kind==="directory"){ await walk(entry,prefix+entry.name+"/",out,cap); } } }catch(e){} })();
+  }
+  function scan(){
+    if(!window.showDirectoryPicker){ scannote("Folder scan needs Chrome or Edge on a computer.","err"); return; }
+    window.showDirectoryPicker().then(function(dir){
+      scannote("Scanning “"+dir.name+"”… (reading the file list on your device only)");
+      var files=[]; walk(dir,"",files,15000).then(function(){
+        var bytes=files.reduce(function(a,f){return a+(f.s||0);},0), gb=Math.round(bytes/1e9);
+        data.drives.unshift({id:uid(),label:dir.name,type:"SSD",status:"On hand",capacity:0,used:gb,location:"",contents:"",notes:"",files:files,indexed:files.length});
+        q=""; filter="All"; document.getElementById("search").value=""; save(); render();
+        scannote("Indexed "+files.length.toLocaleString()+" files from “"+dir.name+"” ("+fmtCap(gb)+"). Search now covers every filename"+(files.length>=15000?" (first 15,000)":"")+".","ok");
+      });
+    },function(){});
+  }
+  function exportCatalog(){ try{ var blob=new Blob([JSON.stringify({drives:data.drives},null,2)],{type:"application/json"}); var a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="drive-catalog-"+todayISOish()+".json"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){URL.revokeObjectURL(a.href);},2000); scannote("Catalog exported.","ok"); }catch(e){ scannote("Export failed.","err"); } }
+  function importCatalog(file){ var r=new FileReader(); r.onload=function(){ try{ var j=JSON.parse(r.result), arr=Array.isArray(j)?j:(j.drives||[]); if(!arr.length) throw 0; arr.forEach(function(d){ if(!d.id)d.id=uid(); }); data.drives=arr; save(); render(); scannote("Imported "+arr.length+" drive"+(arr.length===1?"":"s")+".","ok"); }catch(e){ scannote("That file isn't a valid catalog export.","err"); } }; r.readAsText(file); }
+  function sortDrives(by){ data.drives.sort(by==="name"?function(a,b){return (a.label||"").localeCompare(b.label||"");}:function(a,b){ function p(d){return (+d.capacity)?(+d.used/+d.capacity):(d.indexed?0.5:0);} return p(b)-p(a); }); save(); render(); }
+  function todayISOish(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+  var resetArmed=false, resetT=null;
+  function doReset(){ if(!resetArmed){ resetArmed=true; scannote("Tap Reset again to clear the whole catalog.","err"); resetT=setTimeout(function(){resetArmed=false;scannote("");},4500); return; } clearTimeout(resetT); resetArmed=false; data=null; try{localStorage.setItem(LS,JSON.stringify({cleared:true,rev:Date.now(),tab:TABID}));}catch(e){} document.getElementById("menu").hidden=true; showPanel(); }
+  document.getElementById("scan").addEventListener("click",scan);
+  var menuEl=document.getElementById("menu");
+  document.getElementById("menubtn").addEventListener("click",function(e){ e.stopPropagation(); menuEl.hidden=!menuEl.hidden; });
+  document.addEventListener("click",function(e){ if(!menuEl.hidden && !e.target.closest(".menuwrap")) menuEl.hidden=true; });
+  menuEl.addEventListener("click",function(e){ var btn=e.target.closest("[data-m]"); if(!btn) return; var m=btn.dataset.m;
+    if(m==="reset"){ doReset(); return; }
+    menuEl.hidden=true;
+    if(m==="sortname") sortDrives("name"); else if(m==="sortfull") sortDrives("full"); else if(m==="export") exportCatalog(); else if(m==="import") document.getElementById("importfile").click(); else if(m==="print") window.print();
+  });
+  document.getElementById("importfile").addEventListener("change",function(){ if(this.files&&this.files[0]) importCatalog(this.files[0]); this.value=""; });
+
+  function showCat(){ document.getElementById("panel").style.display="none"; document.getElementById("cat").style.display="block"; render(); window.scrollTo({top:0}); }
+  function showPanel(){ document.getElementById("cat").style.display="none"; document.getElementById("panel").style.display="block"; }
+
+  window.addEventListener("storage",function(e){
+    if(e.key!==LS) return; var cur=null; try{cur=JSON.parse(e.newValue||"null");}catch(_){cur=null;} if(!cur) return;
+    if(cur.cleared){ if(!data||!data.rev||(cur.rev&&cur.rev>data.rev)){ reloading=true; data=null; showPanel(); reloading=false; } return; }
+    if(cur.drives===undefined) return;
+    if(data && data.rev && cur.rev && cur.rev<=data.rev) return;
+    if(document.getElementById("cat").style.display==="none"){ data=cur; return; }
+    var ae=document.activeElement; if(ae&&ae.isContentEditable){ pendingReload=cur; return; }
+    reloading=true; data=cur; render(); reloading=false;
+  });
+
+  function SAMPLE(){ return [
+    {id:uid(),label:"RED A-CAM 01",type:"CFexpress",status:"On hand",capacity:660,used:612,location:"Camera case · card wallet",contents:"Lumen Athletic — brand film, Day 1 R3D",notes:"offload verified"},
+    {id:uid(),label:"Shuttle SSD 1",type:"SSD",status:"With client",capacity:2000,used:1740,location:"shipped to Harbor & Vine",contents:"Harbor & Vine launch reel — finals + selects",notes:"return by Jan 5"},
+    {id:uid(),label:"Project RAID",type:"RAID",status:"On hand",capacity:24000,used:15200,location:"edit bay",contents:"active edits: Nova Health, Vero Events, Pulse promo",notes:"RAID-5, 4×8TB"},
+    {id:uid(),label:"Archive HDD 07",type:"HDD",status:"Archived",capacity:8000,used:7850,location:"shelf B · bin 3",contents:"2026 Q3 — Cedar & Oak, Mesa Coffee, weddings",notes:"cold storage, label printed"},
+    {id:uid(),label:"B-CAM SD 04",type:"SD card",status:"On hand",capacity:256,used:88,location:"Camera case · card wallet",contents:"B-roll + interviews, Atlas Realty",notes:""},
+    {id:uid(),label:"Backup SSD 2",type:"SSD",status:"Off-site",capacity:4000,used:3100,location:"home safe (off-site copy)",contents:"mirror of Archive HDD 07 + RAID selects",notes:"2nd copy, 3-2-1"},
+    {id:uid(),label:"LTO Tape 12",type:"LTO",status:"Archived",capacity:18000,used:18000,location:"fire box",contents:"2026 masters — full year deliverables",notes:"LTO-9, verified"}
+  ]; }
+
+  data=load();
+  if(data && data.cleared) data=null;
+  if(data && data.drives){ showCat(); } else { data=null; }
+})();
+</script>
+</body>
+</html>
